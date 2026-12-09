@@ -17,8 +17,15 @@ services:
       OLLAMA_KEEP_ALIVE: "-1"
       OLLAMA_NUM_PARALLEL: "1"
       LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
-    # Start server, pull the model once (no-op if present), keep running.
-    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 3 && ollama pull \"$$LLM_MODEL\" && wait"]
+    # Start server, pull the model if missing (retry until it works), keep running.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        ollama serve &
+        until ollama list >/dev/null 2>&1; do sleep 1; done
+        ollama show "$$LLM_MODEL" >/dev/null 2>&1 || until ollama pull "$$LLM_MODEL"; do echo "pull failed, retry in 30 s"; sleep 30; done
+        wait
     volumes:
       - ollama-models:/root/.ollama
     networks: [smusso]

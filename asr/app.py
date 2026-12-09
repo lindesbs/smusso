@@ -1,6 +1,8 @@
 """Minimal OpenAI-compatible ASR wrapper around onnx-asr (Parakeet TDT 0.6B v3, INT8, CPU)."""
 import io
+import logging
 import os
+import threading
 import time
 import wave
 
@@ -16,8 +18,23 @@ THREADS = int(os.getenv("OMP_NUM_THREADS", "0"))
 opts = ort.SessionOptions()
 if THREADS > 0:
     opts.intra_op_num_threads = THREADS
-model = onnx_asr.load_model(MODEL_NAME, quantization=QUANT, sess_options=opts, providers=["CPUExecutionProvider"])
+model = None
 
+
+def load_with_retry():
+    """Downloads the model from Hugging Face if missing (cached in HF_HOME volume); retries until it works."""
+    global model
+    while model is None:
+        try:
+            model = onnx_asr.load_model(MODEL_NAME, quantization=QUANT, sess_options=opts,
+                                        providers=["CPUExecutionProvider"])
+            logging.warning("ASR model %s loaded", MODEL_NAME)
+        except Exception as e:  # network down, HF unreachable, ...
+            logging.error("Loading ASR model failed (%s), retrying in 30 s", e)
+            time.sleep(30)
+
+
+threading.Thread(target=load_with_retry, daemon=True).start()
 app = FastAPI(title="asr-service")
 
 
@@ -32,6 +49,8 @@ def read_wav(data: bytes) -> np.ndarray:
 
 @app.get("/health")
 def health():
+    if model is None:
+        raise HTTPException(503, "Model is loading/downloading")
     return {"status": "ok", "model": MODEL_NAME}
 
 
@@ -42,6 +61,8 @@ async def transcriptions(file: UploadFile = File(...), model_: str = Form("", al
         audio = read_wav(await file.read())
     except (wave.Error, EOFError) as e:
         raise HTTPException(400, f"Invalid WAV: {e}")
+    if model is None:
+        raise HTTPException(503, "Model is loading/downloading")
     t0 = time.perf_counter()
     # shortcut: whole clip in one pass; for dictations >~15 min add onnx-asr VAD chunking (model.with_vad)
     text = model.recognize(audio, sample_rate=16000) if audio.size else ""
