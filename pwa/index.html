@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Smusso – Diktieren</title>
+  <meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Smusso</h1>
+    <span id="health" class="health" title="Serverstatus">●</span>
+    <button id="btn-settings" class="icon-btn" aria-label="Einstellungen">⚙︎</button>
+  </header>
+
+  <main>
+    <div class="modes" role="radiogroup" aria-label="Verarbeitungsmodus">
+      <label><input type="radio" name="mode" value="clean" checked><span>Clean</span></label>
+      <label><input type="radio" name="mode" value="raw"><span>Roh</span></label>
+      <label><input type="radio" name="mode" value="structured"><span>Stichpunkte</span></label>
+      <label><input type="radio" name="mode" value="email"><span>E-Mail</span></label>
+    </div>
+
+    <section class="recorder">
+      <button id="btn-record" class="record" aria-label="Aufnahme starten">
+        <span class="ring" id="level-ring"></span>
+        <span class="dot"></span>
+      </button>
+      <canvas id="wave" width="600" height="60" aria-hidden="true"></canvas>
+      <p id="status" class="status" aria-live="polite">Tippen oder <kbd>Leertaste</kbd> zum Aufnehmen</p>
+      <div id="pending" class="pending" hidden>
+        <span>Aufnahme konnte nicht gesendet werden.</span>
+        <button id="btn-retry">Erneut senden</button>
+        <button id="btn-discard" class="ghost">Verwerfen</button>
+      </div>
+    </section>
+
+    <section id="result" class="result" hidden>
+      <textarea id="output" rows="8" aria-label="Ergebnis"></textarea>
+      <div class="actions">
+        <button id="btn-copy">Kopieren</button>
+        <span class="reprocess">Neu als:
+          <button data-reprocess="clean" class="ghost">Clean</button>
+          <button data-reprocess="structured" class="ghost">Stichpunkte</button>
+          <button data-reprocess="email" class="ghost">E-Mail</button>
+        </span>
+      </div>
+      <details>
+        <summary>Rohtranskript &amp; Zeiten</summary>
+        <p id="raw" class="raw"></p>
+        <p id="timings" class="timings"></p>
+      </details>
+    </section>
+
+    <section class="history">
+      <div class="history-head">
+        <h2>Verlauf</h2>
+        <button id="btn-clear-history" class="ghost small">Alles löschen</button>
+      </div>
+      <ul id="history-list"></ul>
+    </section>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Einstellungen</h2>
+      <label>API-Token
+        <input id="set-token" type="password" autocomplete="off" required>
+      </label>
+      <label class="check"><input id="set-autocopy" type="checkbox" checked> Automatisch kopieren</label>
+      <p class="hint">Leertaste kurz drücken = Start/Stopp, gedrückt halten = Push-to-Talk, <kbd>Esc</kbd> = Abbrechen.</p>
+      <menu>
+        <button value="cancel" class="ghost" formnovalidate>Abbrechen</button>
+        <button value="save" id="btn-save-settings">Speichern</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="app.js" type="module"></script>
+</body>
+</html>

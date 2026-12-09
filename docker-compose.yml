@@ -1,0 +1,45 @@
+services:
+  asr-service:
+    build: ./asr
+    restart: unless-stopped
+    environment:
+      OMP_NUM_THREADS: ${OMP_NUM_THREADS:-4}
+      ASR_MODEL: ${ASR_MODEL:-nemo-parakeet-tdt-0.6b-v3}
+      ASR_QUANTIZATION: ${ASR_QUANTIZATION:-int8}
+    volumes:
+      - asr-models:/models
+    networks: [smusso]
+
+  llm-service:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"
+      OLLAMA_NUM_PARALLEL: "1"
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
+    # Start server, pull the model once (no-op if present), keep running.
+    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 3 && ollama pull \"$$LLM_MODEL\" && wait"]
+    volumes:
+      - ollama-models:/root/.ollama
+    networks: [smusso]
+
+  orchestrator-api:
+    build:
+      context: .
+      dockerfile: orchestrator/Dockerfile
+    restart: unless-stopped
+    environment:
+      API_SECRET_TOKEN: ${API_SECRET_TOKEN:?set API_SECRET_TOKEN in .env}
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    depends_on: [asr-service, llm-service]
+    networks: [smusso]
+
+networks:
+  smusso:
+
+volumes:
+  asr-models:
+  ollama-models:
