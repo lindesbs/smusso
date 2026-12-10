@@ -1,49 +1,191 @@
-# Smusso – Self-hosted CPU-Diktierdienst
+# Smusso
 
-Wispr-Flow-Klon: PWA nimmt auf → `orchestrator-api` (ffmpeg → 16 kHz Mono WAV) → `asr-service`
-(Parakeet TDT 0.6B v3, INT8 ONNX, CPU) → `llm-service` (Ollama, qwen2.5:3b Q4_K_M) → Text in die Zwischenablage.
-Spezifikation: [LASTENHEFT.md](LASTENHEFT.md).
+[![Build & push images](https://github.com/lindesbs/smusso/actions/workflows/docker.yml/badge.svg)](https://github.com/lindesbs/smusso/actions/workflows/docker.yml)
+![CPU only](https://img.shields.io/badge/GPU-not%20required-success)
+![Platforms](https://img.shields.io/badge/platform-amd64%20%7C%20arm64-blue)
+![Self-hosted](https://img.shields.io/badge/self--hosted-100%25-informational)
 
-## Start (Server – nur `docker-compose.yml` + `.env` nötig)
+**Smusso is a self-hosted, CPU-only dictation service – a private alternative to Wispr Flow.**
+You speak into a web app on your phone or desktop, and a few seconds later the clean,
+punctuated text is in your clipboard, ready to paste anywhere. No GPU, no cloud,
+your audio never leaves your server.
 
-```bash
-cp .env.example .env          # API_SECRET_TOKEN setzen (openssl rand -hex 32), OMP_NUM_THREADS = physische Kerne
-docker compose up -d          # zieht immer die neuesten Images (pull_policy: always)
+## What it is for
+
+Typing is slow, and raw speech-to-text output is messy: filler words ("uh", "ähm"),
+self-corrections ("Tuesday, no, Thursday") and missing punctuation. Smusso fixes this in two steps:
+
+1. **Speech recognition** with NVIDIA Parakeet TDT 0.6B v3 (multilingual incl. German and English,
+   native punctuation and capitalization) – INT8 ONNX, runs fast on a normal CPU.
+2. **Text polishing** with a small local LLM (Qwen 2.5 3B via Ollama) that removes fillers,
+   resolves self-corrections and fixes grammar – while keeping your words and tone.
+
+Typical uses: writing emails and messages by voice, capturing voice notes as bullet points,
+dictating documentation – on a home server, NAS or small VPS, for one person.
+
+## Features
+
+- **Progressive Web App** – installable on iOS, Android and desktop; dark/light theme.
+- **One-tap recording** with live audio level meter; desktop shortcuts:
+  `Space` tap = start/stop, `Space` hold = push-to-talk, `Esc` = cancel.
+- **Four processing modes** – choose before recording or re-run afterwards without re-recording:
+
+  | Mode | Result |
+  |---|---|
+  | `clean` (default) | Fillers removed, self-corrections resolved, grammar/punctuation fixed, wording kept |
+  | `raw` | Unmodified ASR transcript (skips the LLM, fastest) |
+  | `structured` | Bullet points / short paragraphs for longer voice notes |
+  | `email` | Polite, ready-to-send email draft |
+
+- **Auto-copy** to clipboard, editable result, raw transcript and latency breakdown (ASR vs. LLM).
+- **Local history** of the last 50 dictations (IndexedDB) with copy and delete.
+- **No data loss** – the recording is stored locally before upload; if the server is unreachable,
+  retry later (automatically when the browser goes back online).
+- **Models download automatically** on first start and are cached in Docker volumes.
+
+## Architecture
+
+```
+ PWA (browser) ──HTTPS──▶ orchestrator-api ──▶ asr-service  (Parakeet TDT 0.6B v3, INT8 ONNX)
+   record, copy,          auth, ffmpeg →    └─▶ llm-service (Ollama, qwen2.5:3b Q4_K_M)
+   history, retry         16 kHz mono WAV,
+                          serves the PWA
 ```
 
-Images werden bei jedem Push auf `main` von GitHub Actions gebaut (amd64 + arm64, nur wenn die Tests grün sind)
-und nach `ghcr.io/lindesbs/smusso-{asr,orchestrator}` gepusht (`:latest` und `:<commit-sha>`).
-Update auf dem Server: erneut `docker compose up -d`. Fester Stand: `IMAGE_TAG=<sha>` in `.env`.
-Privates Repo → einmalig `docker login ghcr.io` (Token mit `read:packages`).
-Erster Start lädt die Modelle (~0,7 GB ASR + ~2 GB LLM) automatisch in Volumes.
+| Service | Image | Purpose |
+|---|---|---|
+| `orchestrator-api` | `ghcr.io/lindesbs/smusso-orchestrator` | FastAPI gateway: bearer-token auth, audio conversion, pipeline, static PWA hosting. Only service with a published port. |
+| `asr-service` | `ghcr.io/lindesbs/smusso-asr` | OpenAI-compatible `POST /v1/audio/transcriptions` using [onnx-asr](https://github.com/istupakov/onnx-asr). |
+| `llm-service` | `ollama/ollama` | Text polishing; model is pulled automatically and kept in RAM (`OLLAMA_KEEP_ALIVE=-1`). |
 
-Lokal entwickeln: `docker compose up -d --build` (baut aus dem Quellcode statt zu ziehen).
+## Requirements
 
-PWA: `http://<server>:8080` → Token im Einstellungsdialog eingeben.
-**Mikrofon & Zwischenablage funktionieren nur über HTTPS (oder localhost)** – für Handy/andere Rechner
-einen Reverse-Proxy mit TLS davorschalten (Caddy, Traefik, Tailscale Serve …).
+- Docker with Docker Compose v2 (or Podman with the Docker-compatible socket).
+- x86_64 CPU with AVX2 or ARM64. More physical cores = faster.
+- RAM: ~4 GB free (≈1 GB ASR + ≈2.5 GB LLM with `qwen2.5:3b`; ≈1.5 GB with `qwen2.5:1.5b`).
+- Disk: ~3 GB for models.
+- **HTTPS** for any device other than `localhost` – browsers only allow microphone and clipboard
+  access in a secure context (see [HTTPS](#https)).
 
-Schwächere CPU: `LLM_MODEL=qwen2.5:1.5b` in `.env`.
+## Quick start (server)
 
-## API (alle `/api/*` mit `Authorization: Bearer <API_SECRET_TOKEN>`)
+You only need `docker-compose.yml` and a `.env` file – images are pulled from GHCR.
 
-| Endpoint | Beschreibung |
+```bash
+mkdir smusso && cd smusso
+curl -fsSLO https://raw.githubusercontent.com/lindesbs/smusso/main/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/lindesbs/smusso/main/.env.example -o .env
+sed -i "s/^API_SECRET_TOKEN=.*/API_SECRET_TOKEN=$(openssl rand -hex 32)/" .env
+docker compose up -d
+docker compose logs -f   # first start downloads ~0.7 GB (ASR) + ~2 GB (LLM)
+```
+
+Open `http://<server>:8080` (or your HTTPS URL), tap ⚙︎ and enter the `API_SECRET_TOKEN`
+from `.env` (`grep API_SECRET_TOKEN .env`). The token is stored in the browser, once per device.
+
+**Update:** run `docker compose up -d` again – `pull_policy: always` fetches the latest images.
+
+## Configuration (`.env`)
+
+| Variable | Default | Description |
+|---|---|---|
+| `API_SECRET_TOKEN` | – (**required**) | Shared secret for all `/api/*` calls. Generate with `openssl rand -hex 32`. |
+| `HTTP_PORT` | `8080` | Host port of the web app / API. |
+| `OMP_NUM_THREADS` | `4` | ASR CPU threads – set to the number of **physical** cores. |
+| `LLM_MODEL` | `qwen2.5:3b` | Ollama model for polishing. Use `qwen2.5:1.5b` on weak CPUs. Pulled automatically. |
+| `ASR_MODEL` | `nemo-parakeet-tdt-0.6b-v3` | Any [onnx-asr](https://github.com/istupakov/onnx-asr) model name. Downloaded automatically. |
+| `ASR_QUANTIZATION` | `int8` | ONNX quantization; empty = full precision (slower, more RAM). |
+| `MAX_UPLOAD_MB` | `100` | Maximum audio upload size. |
+| `IMAGE_PREFIX` | `ghcr.io/lindesbs/smusso` | Registry/prefix of the Smusso images (for forks or mirrors). |
+| `IMAGE_TAG` | `latest` | Image tag. Pin to a commit SHA for reproducible deployments. |
+
+## Image tags
+
+Every push to `main` runs the tests and, only if they pass, builds multi-arch images
+(`linux/amd64`, `linux/arm64`) via GitHub Actions:
+
+| Tag | Meaning |
 |---|---|
-| `GET /api/health` | `{status, asr_ready, llm_ready, model_llm}` |
-| `POST /api/transcribe` | multipart: `file` (beliebiges Audioformat), `mode` = `clean`\|`raw`\|`structured`\|`email` → `{text, raw, mode, timings:{convert_ms, asr_ms, llm_ms, total_ms}}` |
-| `POST /api/process` | JSON `{raw, mode}` → wie oben; Modus nachträglich ändern ohne erneute ASR |
+| `ghcr.io/lindesbs/smusso-asr:latest`, `ghcr.io/lindesbs/smusso-orchestrator:latest` | Latest build of `main` |
+| `…:<commit-sha>` | Immutable build of a specific commit, e.g. `IMAGE_TAG=42cefe3…` (full SHA) |
 
-`asr-service` bietet intern OpenAI-kompatibel `POST /v1/audio/transcriptions`.
+## HTTPS
 
-## PWA-Bedienung
+Put a reverse proxy with TLS in front of port `8080`, for example with [Caddy](https://caddyserver.com):
 
-- Klick/Tap auf den Button = Start/Stopp. **Leertaste** kurz = Start/Stopp, gehalten = Push-to-Talk. **Esc** = Abbrechen.
-- Ergebnis wird automatisch kopiert, ist editierbar, Rohtranskript + Latenzen aufklappbar.
-- Verlauf: letzte 50 Diktate in IndexedDB.
-- Offline-Puffer: Aufnahme wird vor dem Senden in IndexedDB gesichert; bei Fehler „Erneut senden“ (automatisch, sobald wieder online).
+```
+dictate.example.com {
+    reverse_proxy localhost:8080
+}
+```
 
-## Tests
+For private use without a public domain, [Tailscale Serve](https://tailscale.com/kb/1312/serve)
+(`tailscale serve --bg 8080`) gives you a valid HTTPS URL inside your tailnet.
+
+## API
+
+All `/api/*` endpoints require `Authorization: Bearer <API_SECRET_TOKEN>`.
+
+| Endpoint | Description |
+|---|---|
+| `GET /api/health` | `{"status":"ok","asr_ready":true,"llm_ready":true,"model_llm":"qwen2.5:3b"}` |
+| `POST /api/transcribe` | multipart: `file` (any audio format ffmpeg reads), `mode` = `clean`\|`raw`\|`structured`\|`email` |
+| `POST /api/process` | JSON `{"raw": "...", "mode": "email"}` – re-process an existing transcript without ASR |
+
+Response of `transcribe` / `process`:
+
+```json
+{
+  "text": "I think we should ship on Tuesday.",
+  "raw": "So um I think we should uh ship on Monday, no, Tuesday.",
+  "mode": "clean",
+  "timings": { "convert_ms": 60, "asr_ms": 370, "llm_ms": 2040, "total_ms": 2490 }
+}
+```
+
+Example:
 
 ```bash
-cd orchestrator && pip install -r requirements.txt pytest && pytest -q   # ffmpeg nötig, ASR/LLM gemockt
+curl -H "Authorization: Bearer $TOKEN" -F file=@note.m4a -F mode=structured http://localhost:8080/api/transcribe
 ```
+
+## Performance
+
+Measured on a 16-thread desktop CPU, no GPU, 7 s German dictation:
+ASR ≈ 0.4 s, LLM polishing ≈ 2 s (`qwen2.5:3b`), end-to-end ≈ 2.5 s. `raw` mode skips the LLM.
+The first request after start is slower while the LLM loads into RAM.
+
+## Development
+
+```bash
+git clone git@github.com:lindesbs/smusso.git && cd smusso
+cp .env.example .env                      # set API_SECRET_TOKEN
+docker compose up -d --build              # build from source instead of pulling
+
+# orchestrator tests (ASR/LLM mocked, needs ffmpeg)
+cd orchestrator && pip install -r requirements.txt pytest && pytest -q
+```
+
+Project layout:
+
+```
+asr/            ASR service (onnx-asr + FastAPI)
+orchestrator/   API gateway (FastAPI, ffmpeg), LLM prompts in app/prompts.py, tests
+pwa/            Progressive Web App (vanilla HTML/CSS/JS, service worker, manifest)
+.github/        CI: test, build & push images to GHCR
+LASTENHEFT.md   Original requirements specification (German)
+```
+
+## Limitations
+
+- Single-user design: one shared token, no user accounts.
+- Very long recordings (> ~15 min) are transcribed in one pass; no chunking yet.
+- Small CPU LLMs occasionally over-edit; use `raw` mode or re-process with another mode.
+
+## Troubleshooting
+
+- **`asr_ready`/`llm_ready` stays `false`** – models are still downloading; check `docker compose logs -f`.
+  Logs like `retrying in 30 s` mean the containers have no internet access.
+- **Rootless Podman: containers lose internet after a network change (VPN/Wi-Fi)** – stop all
+  containers, then restart Podman (`systemctl --user restart podman.service`) or reboot.
+- **No microphone prompt / clipboard fails on mobile** – you are not on HTTPS.
