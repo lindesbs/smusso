@@ -1,13 +1,13 @@
 # Smusso
 
 [![Build & push images](https://github.com/lindesbs/smusso/actions/workflows/docker.yml/badge.svg)](https://github.com/lindesbs/smusso/actions/workflows/docker.yml)
-![CPU only](https://img.shields.io/badge/GPU-not%20required-success)
+![GPU optional](https://img.shields.io/badge/GPU-optional-success)
 ![Platforms](https://img.shields.io/badge/platform-amd64%20%7C%20arm64-blue)
 ![Self-hosted](https://img.shields.io/badge/self--hosted-100%25-informational)
 
-**Smusso is a self-hosted, CPU-only dictation service – a private alternative to Wispr Flow.**
+**Smusso is a self-hosted dictation service that runs on plain CPUs (GPU optional) – a private alternative to Wispr Flow.**
 You speak into a web app on your phone or desktop, and a few seconds later the clean,
-punctuated text is in your clipboard, ready to paste anywhere. No GPU, no cloud,
+punctuated text is in your clipboard, ready to paste anywhere. No GPU required, no cloud,
 your audio never leaves your server.
 
 ## What it is for
@@ -96,8 +96,31 @@ from `.env` (`grep API_SECRET_TOKEN .env`). The token is stored in the browser, 
 | `ASR_MODEL` | `nemo-parakeet-tdt-0.6b-v3` | Any [onnx-asr](https://github.com/istupakov/onnx-asr) model name. Downloaded automatically. |
 | `ASR_QUANTIZATION` | `int8` | ONNX quantization; empty = full precision (slower, more RAM). |
 | `MAX_UPLOAD_MB` | `100` | Maximum audio upload size. |
+| `COMPOSE_FILE` | – | Set to `docker-compose.yml:docker-compose.gpu.yml` to use an NVIDIA GPU (see [GPU acceleration](#gpu-acceleration-optional-nvidia)). |
 | `IMAGE_PREFIX` | `ghcr.io/lindesbs/smusso` | Registry/prefix of the Smusso images (for forks or mirrors). |
 | `IMAGE_TAG` | `latest` | Image tag. Pin to a commit SHA for reproducible deployments. |
+
+## GPU acceleration (optional, NVIDIA)
+
+Smusso runs on CPU by default. With an NVIDIA GPU, the LLM step runs on the GPU
+(~2 s → ~0.3 s, and room for larger models such as `qwen2.5:7b`). Speech recognition stays on CPU –
+it is already fast enough (~0.4 s).
+
+1. Install the NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html),
+   then generate the CDI spec: `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`.
+   Podman uses CDI out of the box; Docker needs Engine 28.2+ (or `"features": {"cdi": true}` in `daemon.json`).
+2. Download the GPU override next to your `docker-compose.yml`:
+   `curl -fsSLO https://raw.githubusercontent.com/lindesbs/smusso/main/docker-compose.gpu.yml`
+3. Switch to GPU in `.env` and restart:
+
+   ```bash
+   COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml   # GPU; remove the line for CPU
+   ```
+
+   `docker compose up -d` – check with `docker compose exec llm-service ollama ps` (`PROCESSOR: 100% GPU`).
+
+The very first request on a new GPU generation (e.g. RTX 50xx) can take ~1 min while CUDA compiles
+kernels; the cache is stored in the model volume, so this happens only once.
 
 ## Image tags
 

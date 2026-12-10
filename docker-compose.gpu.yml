@@ -1,0 +1,11 @@
+# NVIDIA GPU for the LLM. Enable in .env: COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml
+# Host needs the NVIDIA driver + nvidia-container-toolkit with CDI (`nvidia-ctk cdi generate`).
+services:
+  llm-service:
+    devices:
+      - nvidia.com/gpu=all
+    environment:
+      # Persist the CUDA JIT kernel cache in the model volume: newer GPUs (e.g. RTX 50xx) otherwise
+      # recompile kernels for ~1 min after every container recreate.
+      CUDA_CACHE_PATH: /root/.ollama/cuda-cache
+      CUDA_CACHE_MAXSIZE: "4294967296"
