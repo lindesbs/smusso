@@ -4,12 +4,20 @@ Wispr-Flow-Klon: PWA nimmt auf → `orchestrator-api` (ffmpeg → 16 kHz Mono WA
 (Parakeet TDT 0.6B v3, INT8 ONNX, CPU) → `llm-service` (Ollama, qwen2.5:3b Q4_K_M) → Text in die Zwischenablage.
 Spezifikation: [LASTENHEFT.md](LASTENHEFT.md).
 
-## Start
+## Start (Server – nur `docker-compose.yml` + `.env` nötig)
 
 ```bash
 cp .env.example .env          # API_SECRET_TOKEN setzen (openssl rand -hex 32), OMP_NUM_THREADS = physische Kerne
-docker compose up -d --build  # erster Start lädt ~0,7 GB (ASR) + ~2 GB (LLM) in Volumes
+docker compose up -d          # zieht immer die neuesten Images (pull_policy: always)
 ```
+
+Images werden bei jedem Push auf `main` von GitHub Actions gebaut (amd64 + arm64, nur wenn die Tests grün sind)
+und nach `ghcr.io/lindesbs/smusso-{asr,orchestrator}` gepusht (`:latest` und `:<commit-sha>`).
+Update auf dem Server: erneut `docker compose up -d`. Fester Stand: `IMAGE_TAG=<sha>` in `.env`.
+Privates Repo → einmalig `docker login ghcr.io` (Token mit `read:packages`).
+Erster Start lädt die Modelle (~0,7 GB ASR + ~2 GB LLM) automatisch in Volumes.
+
+Lokal entwickeln: `docker compose up -d --build` (baut aus dem Quellcode statt zu ziehen).
 
 PWA: `http://<server>:8080` → Token im Einstellungsdialog eingeben.
 **Mikrofon & Zwischenablage funktionieren nur über HTTPS (oder localhost)** – für Handy/andere Rechner

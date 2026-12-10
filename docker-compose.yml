@@ -1,5 +1,7 @@
 services:
   asr-service:
+    image: ${IMAGE_PREFIX:-ghcr.io/lindesbs/smusso}-asr:${IMAGE_TAG:-latest}
+    pull_policy: always  # always fetch the image CI built from main
     build: ./asr
     restart: unless-stopped
     environment:
@@ -12,6 +14,7 @@ services:
 
   llm-service:
     image: ollama/ollama:latest
+    pull_policy: always
     restart: unless-stopped
     environment:
       OLLAMA_KEEP_ALIVE: "-1"
@@ -31,6 +34,8 @@ services:
     networks: [smusso]
 
   orchestrator-api:
+    image: ${IMAGE_PREFIX:-ghcr.io/lindesbs/smusso}-orchestrator:${IMAGE_TAG:-latest}
+    pull_policy: always
     build:
       context: .
       dockerfile: orchestrator/Dockerfile
