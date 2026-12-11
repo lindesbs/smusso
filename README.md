@@ -96,7 +96,7 @@ from `.env` (`grep API_SECRET_TOKEN .env`). The token is stored in the browser, 
 | `ASR_MODEL` | `nemo-parakeet-tdt-0.6b-v3` | Any [onnx-asr](https://github.com/istupakov/onnx-asr) model name. Downloaded automatically. |
 | `ASR_QUANTIZATION` | `int8` | ONNX quantization; empty = full precision (slower, more RAM). |
 | `MAX_UPLOAD_MB` | `100` | Maximum audio upload size. |
-| `COMPOSE_FILE` | – | Set to `docker-compose.yml:docker-compose.gpu.yml` to use an NVIDIA GPU (see [GPU acceleration](#gpu-acceleration-optional-nvidia)). |
+| `COMPOSE_FILE` | – | Set to `docker-compose.yml:docker-compose.gpu.yml` to use an NVIDIA GPU (see [GPU acceleration](#gpu-acceleration-optional-nvidia)), or `docker-compose.yml:docker-compose.mac.yml` on Apple Silicon (see [Apple Silicon](#apple-silicon-mac)). |
 | `IMAGE_PREFIX` | `ghcr.io/lindesbs/smusso` | Registry/prefix of the Smusso images (for forks or mirrors). |
 | `IMAGE_TAG` | `latest` | Image tag. Pin to a commit SHA for reproducible deployments. |
 
@@ -121,6 +121,32 @@ it is already fast enough (~0.4 s).
 
 The very first request on a new GPU generation (e.g. RTX 50xx) can take ~1 min while CUDA compiles
 kernels; the cache is stored in the model volume, so this happens only once.
+
+## Apple Silicon (Mac)
+
+Docker on macOS runs in a Linux VM without Metal/GPU access. To use the Apple GPU, run the LLM in
+native Ollama on the Mac and keep ASR + orchestrator in Docker (images are built for `arm64`).
+
+1. Install and start Ollama on the host, keep the model loaded, pull it:
+
+   ```bash
+   brew install ollama
+   OLLAMA_KEEP_ALIVE=-1 ollama serve
+   ollama pull qwen2.5:3b        # with ≥16 GB RAM qwen2.5:7b also fits; set LLM_MODEL accordingly
+   ```
+
+2. Download the Mac override next to your `docker-compose.yml`:
+   `curl -fsSLO https://raw.githubusercontent.com/lindesbs/smusso/main/docker-compose.mac.yml`
+3. Enable it in `.env` (needs Docker Compose ≥ 2.24) and run `docker compose up -d`:
+
+   ```bash
+   COMPOSE_FILE=docker-compose.yml:docker-compose.mac.yml
+   OMP_NUM_THREADS=8   # more CPU threads for speech recognition
+   ```
+
+The container Ollama is not started; the orchestrator talks to `http://host.docker.internal:11434`.
+If it cannot reach Ollama, start it with `OLLAMA_HOST=0.0.0.0 ollama serve`. Docker Desktop needs
+only ~4–6 GB RAM now.
 
 ## Image tags
 
