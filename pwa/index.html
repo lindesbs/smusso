@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Smusso – Diktieren</title>
+  <title>Smusso</title>
   <meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,44 +16,45 @@
 <body>
   <header>
     <h1>Smusso</h1>
-    <span id="health" class="health" title="Serverstatus">●</span>
-    <button id="btn-settings" class="icon-btn" aria-label="Einstellungen">⚙︎</button>
+    <span id="health" class="health" aria-hidden="true">●</span>
+    <span id="health-label" class="health-label"></span>
+    <button id="btn-settings" class="icon-btn" data-i18n-aria="settings">⚙︎</button>
   </header>
 
   <main>
-    <div class="modes" role="radiogroup" aria-label="Verarbeitungsmodus">
-      <label><input type="radio" name="mode" value="clean" checked><span>Clean</span></label>
-      <label><input type="radio" name="mode" value="raw"><span>Roh</span></label>
-      <label><input type="radio" name="mode" value="structured"><span>Stichpunkte</span></label>
-      <label><input type="radio" name="mode" value="email"><span>E-Mail</span></label>
+    <div class="modes" role="radiogroup" data-i18n-aria="modesLabel">
+      <label><input type="radio" name="mode" value="clean" checked><span data-i18n="mode.clean"></span></label>
+      <label><input type="radio" name="mode" value="raw"><span data-i18n="mode.raw"></span></label>
+      <label><input type="radio" name="mode" value="structured"><span data-i18n="mode.structured"></span></label>
+      <label><input type="radio" name="mode" value="email"><span data-i18n="mode.email"></span></label>
     </div>
 
     <section class="recorder">
-      <button id="btn-record" class="record" aria-label="Aufnahme starten">
+      <button id="btn-record" class="record">
         <span class="ring" id="level-ring"></span>
         <span class="dot"></span>
       </button>
       <canvas id="wave" width="600" height="60" aria-hidden="true"></canvas>
-      <p id="status" class="status" aria-live="polite">Tippen oder <kbd>Leertaste</kbd> zum Aufnehmen</p>
+      <p id="status" class="status" aria-live="polite"></p>
       <div id="pending" class="pending" hidden>
-        <span>Aufnahme konnte nicht gesendet werden.</span>
-        <button id="btn-retry">Erneut senden</button>
-        <button id="btn-discard" class="ghost">Verwerfen</button>
+        <span data-i18n="pendingMsg"></span>
+        <button id="btn-retry" data-i18n="retry"></button>
+        <button id="btn-discard" class="ghost" data-i18n="discard"></button>
       </div>
     </section>
 
     <section id="result" class="result" hidden>
-      <textarea id="output" rows="8" aria-label="Ergebnis"></textarea>
+      <textarea id="output" rows="8" data-i18n-aria="result"></textarea>
       <div class="actions">
-        <button id="btn-copy">Kopieren</button>
-        <span class="reprocess">Neu als:
-          <button data-reprocess="clean" class="ghost">Clean</button>
-          <button data-reprocess="structured" class="ghost">Stichpunkte</button>
-          <button data-reprocess="email" class="ghost">E-Mail</button>
+        <button id="btn-copy" data-i18n="copy"></button>
+        <span class="reprocess"><span data-i18n="reprocessAs"></span>
+          <button data-reprocess="clean" class="ghost" data-i18n="mode.clean"></button>
+          <button data-reprocess="structured" class="ghost" data-i18n="mode.structured"></button>
+          <button data-reprocess="email" class="ghost" data-i18n="mode.email"></button>
         </span>
       </div>
       <details>
-        <summary>Rohtranskript &amp; Zeiten</summary>
+        <summary data-i18n="rawDetails"></summary>
         <p id="raw" class="raw"></p>
         <p id="timings" class="timings"></p>
       </details>
@@ -61,8 +62,8 @@
 
     <section class="history">
       <div class="history-head">
-        <h2>Verlauf</h2>
-        <button id="btn-clear-history" class="ghost small">Alles löschen</button>
+        <h2 data-i18n="history"></h2>
+        <button id="btn-clear-history" class="ghost small" data-i18n="clearAll"></button>
       </div>
       <ul id="history-list"></ul>
     </section>
@@ -70,15 +71,22 @@
 
   <dialog id="settings">
     <form method="dialog">
-      <h2>Einstellungen</h2>
-      <label>API-Token
+      <h2 data-i18n="settings"></h2>
+      <label><span data-i18n="apiToken"></span>
         <input id="set-token" type="password" autocomplete="off" required>
       </label>
-      <label class="check"><input id="set-autocopy" type="checkbox" checked> Automatisch kopieren</label>
-      <p class="hint">Leertaste kurz drücken = Start/Stopp, gedrückt halten = Push-to-Talk, <kbd>Esc</kbd> = Abbrechen.</p>
+      <label><span data-i18n="language"></span>
+        <select id="set-lang">
+          <option value="auto" data-i18n="langAuto"></option>
+          <option value="de">Deutsch</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+      <label class="check"><input id="set-autocopy" type="checkbox" checked> <span data-i18n="autocopy"></span></label>
+      <p class="hint" data-i18n-html="shortcutsHint"></p>
       <menu>
-        <button value="cancel" class="ghost" formnovalidate>Abbrechen</button>
-        <button value="save" id="btn-save-settings">Speichern</button>
+        <button value="cancel" class="ghost" formnovalidate data-i18n="cancel"></button>
+        <button value="save" id="btn-save-settings" data-i18n="save"></button>
       </menu>
     </form>
   </dialog>

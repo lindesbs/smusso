@@ -42,7 +42,76 @@ const settings = {
   set autocopy(v) { localStorage.setItem("smusso.autocopy", v ? "1" : "0"); },
   get mode() { return localStorage.getItem("smusso.mode") || "clean"; },
   set mode(v) { localStorage.setItem("smusso.mode", v); },
+  get lang() { return localStorage.getItem("smusso.lang") || "auto"; },
+  set lang(v) { localStorage.setItem("smusso.lang", v); },
 };
+
+// ---------- i18n ----------
+const I18N = {
+  en: {
+    title: "Smusso – Dictation", settings: "Settings", modesLabel: "Processing mode",
+    "mode.clean": "Clean", "mode.raw": "Raw", "mode.structured": "Bullet points", "mode.email": "Email",
+    recStart: "Start recording", recStop: "Stop recording",
+    idleHint: "Tap or press <kbd>Space</kbd> to record",
+    pendingMsg: "Recording could not be sent.", retry: "Send again", discard: "Discard",
+    result: "Result", copy: "Copy", reprocessAs: "Redo as:", rawDetails: "Raw transcript & timings",
+    history: "History", clearAll: "Clear all", apiToken: "API token", language: "Language",
+    langAuto: "System language", autocopy: "Copy automatically",
+    shortcutsHint: "Tap Space = start/stop, hold = push-to-talk, <kbd>Esc</kbd> = cancel.",
+    cancel: "Cancel", save: "Save", saved: "Saved",
+    noToken: "No token", ready: "Ready", limited: "Limited", invalidToken: "Invalid token", offline: "Offline",
+    isReady: "ready", notReady: "not ready",
+    copied: "Copied to clipboard", autocopyBlocked: "Auto-copy blocked – tap “Copy”", copyFailed: "Copy failed",
+    micDenied: "No microphone access: ", recCancelled: "Recording cancelled",
+    recording: "Recording … (Esc = cancel)", processing: "Processing …",
+    processingAs: (m) => `Processing as ${m} …`,
+    done: "Done – tap or press Space for a new recording", doneShort: "Done", error: "Error: ",
+    abortedSaved: "Cancelled – recording saved", unreachableSaved: "Server unreachable – recording saved",
+    empty: "(empty)", noSpeech: "No speech detected",
+    timings: (m, a, l, t) => `Mode: ${m} · ASR: ${a} ms · LLM: ${l} ms · Total: ${t} ms`,
+    noDictations: "No dictations yet.", openInEditor: "Open in editor", deleteEntry: "Delete entry",
+    confirmClear: "Delete the whole history?", discarded: "Recording discarded",
+    pendingExists: "There is an unsent recording",
+  },
+  de: {
+    title: "Smusso – Diktieren", settings: "Einstellungen", modesLabel: "Verarbeitungsmodus",
+    "mode.clean": "Clean", "mode.raw": "Roh", "mode.structured": "Stichpunkte", "mode.email": "E-Mail",
+    recStart: "Aufnahme starten", recStop: "Aufnahme stoppen",
+    idleHint: "Tippen oder <kbd>Leertaste</kbd> zum Aufnehmen",
+    pendingMsg: "Aufnahme konnte nicht gesendet werden.", retry: "Erneut senden", discard: "Verwerfen",
+    result: "Ergebnis", copy: "Kopieren", reprocessAs: "Neu als:", rawDetails: "Rohtranskript & Zeiten",
+    history: "Verlauf", clearAll: "Alles löschen", apiToken: "API-Token", language: "Sprache",
+    langAuto: "Systemsprache", autocopy: "Automatisch kopieren",
+    shortcutsHint: "Leertaste kurz drücken = Start/Stopp, gedrückt halten = Push-to-Talk, <kbd>Esc</kbd> = Abbrechen.",
+    cancel: "Abbrechen", save: "Speichern", saved: "Gespeichert",
+    noToken: "Kein Token", ready: "Bereit", limited: "Eingeschränkt", invalidToken: "Token ungültig", offline: "Offline",
+    isReady: "bereit", notReady: "nicht bereit",
+    copied: "In Zwischenablage kopiert", autocopyBlocked: "Auto-Kopieren blockiert – bitte „Kopieren“ tippen", copyFailed: "Kopieren fehlgeschlagen",
+    micDenied: "Kein Mikrofonzugriff: ", recCancelled: "Aufnahme abgebrochen",
+    recording: "Aufnahme läuft … (Esc = abbrechen)", processing: "Verarbeite …",
+    processingAs: (m) => `Verarbeite als ${m} …`,
+    done: "Fertig – tippen oder Leertaste für neue Aufnahme", doneShort: "Fertig", error: "Fehler: ",
+    abortedSaved: "Abgebrochen – Aufnahme gespeichert", unreachableSaved: "Server nicht erreichbar – Aufnahme gespeichert",
+    empty: "(leer)", noSpeech: "Keine Sprache erkannt",
+    timings: (m, a, l, t) => `Modus: ${m} · ASR: ${a} ms · LLM: ${l} ms · Gesamt: ${t} ms`,
+    noDictations: "Noch keine Diktate.", openInEditor: "Im Editor öffnen", deleteEntry: "Eintrag löschen",
+    confirmClear: "Gesamten Verlauf löschen?", discarded: "Aufnahme verworfen",
+    pendingExists: "Eine ungesendete Aufnahme ist vorhanden",
+  },
+};
+let lang = "en";
+// Missing key in the active language falls back to English.
+const t = (k, ...a) => { const v = I18N[lang][k] ?? I18N.en[k] ?? k; return typeof v === "function" ? v(...a) : v; };
+function applyI18n() {
+  const sys = (navigator.language || "en").slice(0, 2).toLowerCase();
+  lang = settings.lang !== "auto" ? settings.lang : sys;
+  if (!(lang in I18N)) lang = "en";
+  document.documentElement.lang = lang;
+  document.title = t("title");
+  document.querySelectorAll("[data-i18n]").forEach((e) => (e.textContent = t(e.dataset.i18n)));
+  document.querySelectorAll("[data-i18n-html]").forEach((e) => (e.innerHTML = t(e.dataset.i18nHtml)));
+  document.querySelectorAll("[data-i18n-aria]").forEach((e) => e.setAttribute("aria-label", t(e.dataset.i18nAria)));
+}
 
 // ---------- UI helpers ----------
 let toastTimer;
@@ -54,15 +123,16 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove("show"), 2500);
 }
 const setStatus = (s) => ($("#status").textContent = s);
+const setIdleStatus = () => ($("#status").innerHTML = t("idleHint")); // trusted constant, contains <kbd>
 const currentMode = () => document.querySelector('input[name="mode"]:checked').value;
-const MODE_LABEL = { clean: "Clean", raw: "Roh", structured: "Stichpunkte", email: "E-Mail" };
+const modeLabel = (m) => t("mode." + m);
 
 async function copy(text, auto = false) {
   try {
     await navigator.clipboard.writeText(text);
-    toast("In Zwischenablage kopiert");
+    toast(t("copied"));
   } catch {
-    toast(auto ? "Auto-Kopieren blockiert – bitte „Kopieren“ tippen" : "Kopieren fehlgeschlagen");
+    toast(t(auto ? "autocopyBlocked" : "copyFailed"));
   }
 }
 
@@ -73,7 +143,7 @@ async function api(path, opts = {}) {
     ...opts,
     headers: { ...(opts.headers || {}), Authorization: `Bearer ${settings.token}` },
   });
-  if (res.status === 401) throw new AuthError("Token ungültig");
+  if (res.status === 401) throw new AuthError(t("invalidToken"));
   if (!res.ok) {
     let detail = res.statusText;
     try { detail = (await res.json()).detail || detail; } catch {}
@@ -85,16 +155,18 @@ async function api(path, opts = {}) {
 }
 
 async function checkHealth() {
-  const el = $("#health");
-  if (!settings.token) { el.className = "health"; el.title = "Kein Token"; return; }
+  const el = $("#health"), label = $("#health-label");
+  if (!settings.token) { el.className = "health"; label.textContent = t("noToken"); label.title = ""; return; }
   try {
     const h = await api("/api/health");
     const ok = h.asr_ready && h.llm_ready;
     el.className = "health " + (ok ? "ok" : "warn");
-    el.title = `ASR: ${h.asr_ready ? "bereit" : "nicht bereit"} · LLM (${h.model_llm}): ${h.llm_ready ? "bereit" : "nicht bereit"}`;
+    label.textContent = t(ok ? "ready" : "limited");
+    label.title = `ASR: ${t(h.asr_ready ? "isReady" : "notReady")} · LLM (${h.model_llm}): ${t(h.llm_ready ? "isReady" : "notReady")}`;
   } catch (e) {
     el.className = "health err";
-    el.title = e instanceof AuthError ? "Token ungültig" : "Server nicht erreichbar";
+    label.textContent = t(e instanceof AuthError ? "invalidToken" : "offline");
+    label.title = "";
   }
 }
 
@@ -114,7 +186,7 @@ function setState(s) {
   state = s;
   document.body.classList.toggle("recording", s === "recording");
   document.body.classList.toggle("busy", s === "busy");
-  $("#btn-record").setAttribute("aria-label", s === "recording" ? "Aufnahme stoppen" : "Aufnahme starten");
+  $("#btn-record").setAttribute("aria-label", t(s === "recording" ? "recStop" : "recStart"));
 }
 
 async function startRecording() {
@@ -129,7 +201,7 @@ async function startRecording() {
     });
   } catch (e) {
     setState("idle");
-    setStatus("Kein Mikrofonzugriff: " + e.message);
+    setStatus(t("micDenied") + e.message);
     return;
   }
   const mimeType = pickMime();
@@ -139,14 +211,14 @@ async function startRecording() {
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   rec.onstop = () => {
     teardownAudio();
-    if (cancelled) { setState("idle"); setStatus("Aufnahme abgebrochen"); return; }
+    if (cancelled) { setState("idle"); setStatus(t("recCancelled")); return; }
     const blob = new Blob(chunks, { type: rec.mimeType || mimeType || "audio/webm" });
     submit({ blob, mode, ts: Date.now() });
   };
   rec.start();
   startMeter(stream);
   setState("recording");
-  setStatus("Aufnahme läuft … (Esc = abbrechen)");
+  setStatus(t("recording"));
   if (stopAfterStart) stopRecording();
 }
 
@@ -154,7 +226,7 @@ function stopRecording() {
   if (state === "starting") { stopAfterStart = true; return; }
   if (state !== "recording") return;
   setState("busy");
-  setStatus("Verarbeite …");
+  setStatus(t("processing"));
   rec.stop();
 }
 
@@ -210,7 +282,7 @@ function extFor(type) {
 
 async function submit(item) {
   setState("busy");
-  setStatus("Verarbeite …");
+  setStatus(t("processing"));
   $("#pending").hidden = true;
   try { await pendingSet(item); } catch {} // persist first – no data loss if the tab dies
   const fd = new FormData();
@@ -221,16 +293,16 @@ async function submit(item) {
     const r = await api("/api/transcribe", { method: "POST", body: fd, signal: uploadAbort.signal });
     await pendingDel();
     await showResult(r, true);
-    setStatus("Fertig – tippen oder Leertaste für neue Aufnahme");
+    setStatus(t("done"));
   } catch (e) {
     if (e instanceof AuthError) openSettings();
     // 4xx (except auth) = unusable audio → don't keep retrying it
     if (e.status && e.status >= 400 && e.status < 500) {
       await pendingDel();
-      setStatus("Fehler: " + e.message);
+      setStatus(t("error") + e.message);
     } else {
       $("#pending").hidden = false;
-      setStatus(e.name === "AbortError" ? "Abgebrochen – Aufnahme gespeichert" : "Server nicht erreichbar – Aufnahme gespeichert");
+      setStatus(t(e.name === "AbortError" ? "abortedSaved" : "unreachableSaved"));
     }
   } finally {
     uploadAbort = null;
@@ -243,11 +315,10 @@ async function showResult(r, fresh) {
   lastRaw = r.raw;
   $("#result").hidden = false;
   $("#output").value = r.text;
-  $("#raw").textContent = r.raw || "(leer)";
-  const t = r.timings || {};
-  $("#timings").textContent =
-    `Modus: ${MODE_LABEL[r.mode] || r.mode} · ASR: ${t.asr_ms ?? "–"} ms · LLM: ${t.llm_ms ?? "–"} ms · Gesamt: ${t.total_ms ?? "–"} ms`;
-  if (!r.text) { toast("Keine Sprache erkannt"); return; }
+  $("#raw").textContent = r.raw || t("empty");
+  const tm = r.timings || {};
+  $("#timings").textContent = t("timings", modeLabel(r.mode), tm.asr_ms ?? "–", tm.llm_ms ?? "–", tm.total_ms ?? "–");
+  if (!r.text) { toast(t("noSpeech")); return; }
   if (settings.autocopy) await copy(r.text, true);
   if (fresh) {
     await historyAdd({ ts: Date.now(), mode: r.mode, text: r.text, raw: r.raw });
@@ -258,7 +329,7 @@ async function showResult(r, fresh) {
 async function reprocess(mode) {
   if (!lastRaw || state !== "idle") return;
   setState("busy");
-  setStatus(`Verarbeite als ${MODE_LABEL[mode]} …`);
+  setStatus(t("processingAs", modeLabel(mode)));
   try {
     const r = await api("/api/process", {
       method: "POST",
@@ -266,10 +337,10 @@ async function reprocess(mode) {
       body: JSON.stringify({ raw: lastRaw, mode }),
     });
     await showResult(r, true);
-    setStatus("Fertig");
+    setStatus(t("doneShort"));
   } catch (e) {
     if (e instanceof AuthError) openSettings();
-    setStatus("Fehler: " + e.message);
+    setStatus(t("error") + e.message);
   } finally {
     setState("idle");
   }
@@ -282,7 +353,7 @@ async function renderHistory() {
   list.replaceChildren();
   if (!items.length) {
     const li = document.createElement("li");
-    li.innerHTML = '<span class="empty">Noch keine Diktate.</span>';
+    li.append(Object.assign(document.createElement("span"), { className: "empty", textContent: t("noDictations") }));
     list.append(li);
     return;
   }
@@ -290,18 +361,18 @@ async function renderHistory() {
     const li = document.createElement("li");
     const meta = document.createElement("div");
     meta.className = "meta";
-    meta.textContent = `${new Date(e.ts).toLocaleString("de-DE")} · ${MODE_LABEL[e.mode] || e.mode}`;
+    meta.textContent = `${new Date(e.ts).toLocaleString(lang)} · ${modeLabel(e.mode)}`;
     const text = document.createElement("div");
     text.className = "text";
     text.textContent = e.text;
-    text.title = "Im Editor öffnen";
+    text.title = t("openInEditor");
     text.onclick = () => showResult({ ...e, timings: {} }, false);
     const btns = document.createElement("div");
     btns.className = "btns";
-    const c = Object.assign(document.createElement("button"), { className: "ghost small", textContent: "Kopieren" });
+    const c = Object.assign(document.createElement("button"), { className: "ghost small", textContent: t("copy") });
     c.onclick = () => copy(e.text);
     const d = Object.assign(document.createElement("button"), { className: "ghost small", textContent: "✕" });
-    d.setAttribute("aria-label", "Eintrag löschen");
+    d.setAttribute("aria-label", t("deleteEntry"));
     d.onclick = async () => { await historyDel(e.id); renderHistory(); };
     btns.append(c, d);
     li.append(meta, text, btns);
@@ -313,14 +384,22 @@ async function renderHistory() {
 function openSettings() {
   $("#set-token").value = settings.token;
   $("#set-autocopy").checked = settings.autocopy;
+  $("#set-lang").value = settings.lang;
   $("#settings").showModal();
 }
 $("#settings").addEventListener("close", () => {
   if ($("#settings").returnValue !== "save") return;
   settings.token = $("#set-token").value.trim();
   settings.autocopy = $("#set-autocopy").checked;
+  if (settings.lang !== $("#set-lang").value) {
+    settings.lang = $("#set-lang").value;
+    applyI18n();
+    setState(state); // re-label record button
+    if (state === "idle") setIdleStatus();
+    renderHistory();
+  }
   checkHealth();
-  toast("Gespeichert");
+  toast(t("saved"));
 });
 
 // ---------- events ----------
@@ -332,7 +411,7 @@ $("#btn-record").addEventListener("click", (e) => {
 $("#btn-settings").onclick = openSettings;
 $("#btn-copy").onclick = () => copy($("#output").value);
 $("#btn-clear-history").onclick = async () => {
-  if (confirm("Gesamten Verlauf löschen?")) { await historyClear(); renderHistory(); }
+  if (confirm(t("confirmClear"))) { await historyClear(); renderHistory(); }
 };
 document.querySelectorAll("[data-reprocess]").forEach((b) => (b.onclick = () => reprocess(b.dataset.reprocess)));
 document.querySelectorAll('input[name="mode"]').forEach((r) => {
@@ -340,7 +419,7 @@ document.querySelectorAll('input[name="mode"]').forEach((r) => {
   r.onchange = () => (settings.mode = r.value);
 });
 $("#btn-retry").onclick = async () => { const p = await pendingGet(); if (p) submit(p); };
-$("#btn-discard").onclick = async () => { await pendingDel(); $("#pending").hidden = true; setStatus("Aufnahme verworfen"); };
+$("#btn-discard").onclick = async () => { await pendingDel(); $("#pending").hidden = true; setStatus(t("discarded")); };
 
 const isTyping = (el) => el && (el.isContentEditable || ["TEXTAREA", "SELECT"].includes(el.tagName) ||
   (el.tagName === "INPUT" && !["radio", "checkbox", "button"].includes(el.type)));
@@ -365,10 +444,13 @@ document.addEventListener("keyup", (e) => {
 
 // ---------- init ----------
 (async () => {
+  applyI18n();
+  setState("idle");
+  setIdleStatus();
   renderHistory();
   if (await pendingGet()) {
     $("#pending").hidden = false;
-    setStatus("Eine ungesendete Aufnahme ist vorhanden");
+    setStatus(t("pendingExists"));
   }
   if (!settings.token) openSettings();
   checkHealth();
