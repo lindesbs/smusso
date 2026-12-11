@@ -1,0 +1,10 @@
+# Apple Silicon: Docker on macOS has no Metal/GPU access, so the LLM runs in native Ollama on the host.
+# Enable in .env: COMPOSE_FILE=docker-compose.yml:docker-compose.mac.yml
+# Host: `brew install ollama`, then `OLLAMA_KEEP_ALIVE=-1 ollama serve` and `ollama pull qwen2.5:3b`.
+services:
+  llm-service:
+    profiles: [disabled]  # never started; native Ollama replaces it
+  orchestrator-api:
+    environment:
+      OLLAMA_URL: http://host.docker.internal:11434
+    depends_on: !override [asr-service]
